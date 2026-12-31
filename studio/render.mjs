@@ -50,8 +50,9 @@ export function render(data,preview=false){
   const links=sections.filter(k=>k!=='contact'&&data[k].navigation)
     .map(k=>'<a href="#'+k+'">'+escape(data[k].navigation)+'</a>');
   if(writings)links.push('<a class="writings" href="'+escape(writings)+'" target="_blank" rel="noopener noreferrer">My Writings '+icon('arrow')+'<span class="sr-only"> (opens in a new tab)</span></a>');
-  if(visible('contact')&&contact.navigation)links.push('<a class="contact-link" href="#contact">'+escape(contact.navigation)+' '+icon('down')+'</a>');
-  const nav=links.join('\n');
+  const contactLabel=visible('contact')&&escape(contact.navigation);
+  const nav=[...links,contactLabel?'<a class="contact-link" href="#contact">'+contactLabel+' '+icon('down')+'</a>':''].join('\n').trim();
+  const footerNav=[...links,contactLabel?'<a href="#contact">'+contactLabel+'</a>':''].join('\n').trim();
   const linkedin=/^https:\/\/(www\.)?linkedin\.com\//i.test(contact.linkedin);
   const record=k=>visible(k)?'<div class="record" id="'+k+'"><h2>'+escape(data[k].title)+'</h2><div class="entries">'+list(data[k].items)+'</div></div>':'';
   return `<!doctype html>
@@ -103,8 +104,15 @@ ${icons}
       ${linkedin?'<a class="line" href="'+escape(contact.linkedin)+'" target="_blank" rel="noopener">LinkedIn '+icon('arrow')+'</a>':''}
     </div>
   </div>`:''}
-  <div class="signoff">${logo}<span>${escape(contact.place)}</span>
-    <a href="#top">${escape(contact.back)} <svg class="up" aria-hidden="true"><use href="#down"/></svg></a>
+  <div class="signoff">
+    ${logo}
+    ${footerNav?'<nav aria-label="Footer">'+footerNav+'</nav>':''}
+    <a class="back" href="#top">${escape(contact.back||'Back to top')} <svg class="up" aria-hidden="true"><use href="#down"/></svg></a>
+  </div>
+  <div class="credits">
+    <span>© ${new Date().getUTCFullYear()} ${escape(home.name)}</span>
+    ${contact.place?'<span>'+escape(contact.place)+'</span>':''}
+    <a href="https://www.lexographixplus.com/" target="_blank" rel="noopener noreferrer">Site by LexoGraphix Plus ${icon('arrow')}<span class="sr-only"> (opens in a new tab)</span></a>
   </div>
 </footer>
 </body>

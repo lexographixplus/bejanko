@@ -7,7 +7,26 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {request} from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {writingURL} from '../studio/render.mjs';
+import {render,writingURL} from '../studio/render.mjs';
+
+test('footer mirrors visible menu links and credits the owner and designer',()=>{
+  const data=JSON.parse(readFileSync('studio/seed.json')).live;
+  data.home.name='Books & Essays';
+  data.home.writings='writing.example.org';
+  Object.assign(data.about,{hidden:false,navigation:'Profile'});
+  data.contact.hidden=false;
+  const html=render(data);
+  const menus=[...html.matchAll(/<nav [^>]+>([\s\S]*?)<\/nav>/g)].map(([,nav])=>
+    [...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([,url])=>url));
+  const expected=['#about','https://writing.example.org/','#contact'];
+  assert.deepEqual(menus,[expected,expected]);
+  const footer=html.split('<footer>')[1];
+  assert.ok(footer.includes('© '+new Date().getUTCFullYear()+' Books &amp; Essays'));
+  assert.ok(footer.includes('href="https://www.lexographixplus.com/" target="_blank" rel="noopener noreferrer">Site by LexoGraphix Plus'));
+  data.home.writings='';
+  data.about.hidden=data.contact.hidden=true;
+  assert.doesNotMatch(render(data),/<nav /);
+});
 
 test('My Writings accepts domains and HTTPS, and rejects unsafe or incomplete addresses',()=>{
   assert.equal(writingURL(' blog.example.com '),'https://blog.example.com/');

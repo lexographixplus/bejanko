@@ -380,7 +380,7 @@ async function preview(){
     frame.onload=()=>{
       const doc=frame.contentDocument;
       doc.documentElement.classList.remove('static');
-      const menu=doc.querySelector('.menu'),nav=doc.querySelector('nav');
+      const menu=doc.querySelector('.menu'),nav=doc.querySelector('#pages');
       if(menu)menu.onclick=()=>{
         const open=nav.classList.toggle('open');
         menu.querySelector('span').textContent=open?'Close':'Menu';
@@ -393,7 +393,7 @@ async function preview(){
         if(!a)return;
         e.preventDefault();
         if(nav?.classList.contains('open'))menu.click();
-        if(a.classList.contains('writings')){window.open(a.href,'_blank','noopener,noreferrer');return}
+        if(a.target==='_blank'){window.open(a.href,'_blank','noopener,noreferrer');return}
         if(a.hash)doc.getElementById(a.hash.slice(1))?.scrollIntoView({block:'start'});
       });
       fit();

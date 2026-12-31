@@ -20,7 +20,7 @@ if(menu){
 }
 
 // Keep the current section visible when scrolling by hand as well as by link.
-const sections=[...document.querySelectorAll('nav a[href^="#"]')].map(a=>[a,document.querySelector(a.hash)]).filter(([,target])=>target);
+const sections=[...document.querySelectorAll('#pages a[href^="#"]')].map(a=>[a,document.querySelector(a.hash)]).filter(([,target])=>target);
 let queued=false,current;
 function syncBar(){
   queued=false;
