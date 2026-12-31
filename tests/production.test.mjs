@@ -163,7 +163,12 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
   assert.equal((await call('/api/publish',{content,revision})).status,409);
   assert.ok((await call('/media/portrait.webp')).raw.equals(original));
   assert.doesNotMatch((await call('/')).text,/Updated headline/);
-  const published=(await call('/api/publish',{content,revision:draft.revision})).json();
+  content.home.photo.wide=true;
+  const portrait=(await call('/api/publish',{content,revision:draft.revision,portraitOnly:true})).json();
+  assert.match((await call('/')).text,/<header class="hero wide">/);
+  assert.doesNotMatch((await call('/')).text,/Updated headline/);
+  assert.equal(portrait.draft.home.headline,'Updated headline');
+  const published=(await call('/api/publish',{content,revision:portrait.revision})).json();
   content.home.headline='Unpublished draft';
   assert.equal((await call('/api/draft',{content,revision:published.revision})).status,200);
   assert.equal((await call('/api/password',{password:changed,current:password})).status,200);
@@ -217,7 +222,10 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
     assert.deepEqual(snapshot,JSON.parse(originalState));
     const photo=(await call('/api/upload',readFileSync('studio/originals/river.webp'))).json();
     snapshot.draft.home.photo=photo;
-    const changes={content:snapshot.draft,revision:snapshot.revision};
+    const partial=(await call('/api/publish',{content:snapshot.draft,revision:snapshot.revision,portraitOnly:true})).json();
+    assert.deepEqual(partial.live,{...snapshot.live,home:{...snapshot.live.home,photo}});
+    assert.deepEqual(partial.draft,snapshot.draft);
+    const changes={content:snapshot.draft,revision:partial.revision};
     const saves=await Promise.all([call('/api/publish',changes),call('/api/publish',changes)]);
     assert.deepEqual(saves.map(s=>s.status).sort(),[200,409]);
     const newer=randomUUID();

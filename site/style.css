@@ -226,6 +226,20 @@ small{margin-top:.35em}
 @media(max-width:400px){
   .social-links:has(a:nth-child(7)){max-width:176px;justify-self:center}
 }
+@media(min-width:721px) and (max-aspect-ratio:17/10){
+  .hero.wide{background:#070d04}
+  .hero.wide .cover{height:auto;top:auto;bottom:0;mask-image:linear-gradient(to bottom,transparent,#000 9%)}
+  .hero.wide:before{background:linear-gradient(to bottom,rgba(4,9,4,.46),transparent 21%,transparent 55%,rgba(6,12,5,.34))}
+}
+@media(min-width:721px) and (max-aspect-ratio:4/3){
+  .hero.wide{min-height:clamp(550px,71vw,92svh)}
+  .hero.wide .intro{margin-bottom:5vw}
+  .hero.wide .cover{mask-image:linear-gradient(to bottom,transparent,#000 16%)}
+}
+@media(max-width:720px){
+  .hero.wide .cover{height:clamp(430px,65svh,740px)}
+  .hero.wide:before{background:linear-gradient(to bottom,rgba(4,9,4,.58),transparent 19%,transparent 36%,rgba(11,17,10,.45) 51%,#10140f 65%)}
+}
 @media(prefers-reduced-motion:no-preference){
   .intro{animation:arrive .85s cubic-bezier(.19,.78,.26,1) both}
   .story,nav.open{animation:arrive .38s ease-out both}

@@ -91,18 +91,19 @@ function change(){
   clearTimeout(timer);timer=setTimeout(()=>save(),1150);
   clearTimeout(previewTimer);previewTimer=setTimeout(preview,220);
 }
-async function save(publish=false){
+async function save(publish=false,portraitOnly=false){
   if(saving||!data||conflict)return;
   clearTimeout(timer);
   if(!publish&&version===saved){toast('Your draft is up to date.');return}
   const snapshot=version;
   saving=true;sync();status(publish?'Publishing…':'Saving…');
   try{
-    const next=await api(publish?'publish':'draft',{content:data,revision});
+    const next=await api(publish?'publish':'draft',{content:data,revision,portraitOnly});
     revision=next.revision;saved=snapshot;
     hasDraft=JSON.stringify(next.draft)!==JSON.stringify(next.live);
     status(version!==saved?'Unsaved changes':hasDraft?'Draft saved':'Up to date');
-    if(publish)toast(location.protocol==='https:'?'Your changes are live.':'Published to the local website.');
+    if(portraitOnly)toast('Opening portrait published.');
+    else if(publish)toast(location.protocol==='https:'?'Your changes are live.':'Published to the local website.');
     if(!uploading)notice();
     if(version!==saved){clearTimeout(timer);timer=setTimeout(()=>save(),800)}
   }catch(e){status('Save failed');report(e)}
@@ -247,7 +248,7 @@ async function upload(file,key){
   uploading=true;sync();status('Uploading…');notice();
   try{
     const result=await api('upload',file);
-    data[key].photo={id:result.id,x:50,y:50,mobileX:50,mobileY:50,alt:''};
+    data[key].photo={id:result.id,x:50,y:50,mobileX:50,mobileY:50,alt:key==='home'?'Portrait of '+data.home.name:''};
     change();
     if(section==='photos'||section===key)draw();
     toast('Photo added to your draft.');
@@ -275,6 +276,17 @@ function photos(){
   const altBox=make('div');input(altBox,edit,'alt','Image description');
   altBox.oninput=()=>{data[key].photo={...data[key].photo,alt:edit.alt}};
   panel.append(altBox);
+  if(key==='home'){
+    const label=make('label','switch'),wide=make('input');
+    wide.type='checkbox';wide.checked=!!photo.wide;
+    wide.onchange=()=>{
+      const crop=wide.checked?{x:77,y:24,mobileX:98,mobileY:50}:{x:50,y:50,mobileX:50,mobileY:50};
+      data.home.photo={...data.home.photo,...crop,wide:wide.checked};
+      draw();change();
+    };
+    label.append(wide,make('i'),'Wide portrait');
+    panel.append(label,make('p','hint','Sets a fresh crop for landscape photos with the subject on the right. Adjust it below.'));
+  }
   const header=make('div','entry-head');
   header.append(make('h2','','Focal point'),make('small','',device==='desktop'?'Desktop':'Mobile'));
   panel.append(header);
@@ -294,6 +306,10 @@ function photos(){
     label.append(slider,out);panel.append(label);
   }
   panel.append(make('p','hint','Switch preview sizes to adjust each crop. Position changes show where the photo extends past the frame.'));
+  if(key==='home'&&photo.id)panel.append(button('Publish portrait only',async()=>{
+    if(saving||conflict)return toast(conflict?'Reload to review newer changes.':'Wait for the draft to finish saving.');
+    if(await confirmAction('Publish opening portrait?','Only the opening image, its description and framing will go live. Other edits stay in your draft.','Publish portrait'))save(true,true);
+  },'upload','secondary'));
   panel.append(button('Restore original',async()=>{
     if(await confirmAction('Restore original photo?','This resets the image, description and framing in the draft.','Restore')){
       delete data[key].photo;draw();change();

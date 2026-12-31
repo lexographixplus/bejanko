@@ -84,7 +84,7 @@ ${icons}
 <div class="navbar">${logo}
   ${nav?'<button class="menu" aria-expanded="false" aria-controls="pages"><span>Menu</span><i aria-hidden="true"></i></button><nav id="pages" aria-label="Main">'+nav+'</nav>':''}
 </div>
-<header class="hero">
+<header class="hero${home.photo?.wide?' wide':''}">
   ${photo('home')}
   <div class="intro">
     ${tag(home.field)}

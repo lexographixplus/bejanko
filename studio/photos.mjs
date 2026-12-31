@@ -28,6 +28,7 @@ export function photos(directory,db){
     const id=input.id||'';
     source(slot,id);
     const result={id};
+    if(slot==='home'&&input.wide===true)result.wide=true;
     if(typeof input.alt==='string')result.alt=input.alt.slice(0,300);
     for(const key of ['x','y','mobileX','mobileY']){
       if(Number.isFinite(input[key]))result[key]=Math.round(Math.max(0,Math.min(100,input[key])));

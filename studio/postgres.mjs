@@ -94,10 +94,10 @@ export async function postgresStore(file){
   };
   return {
     async state(){return unpack((await pool.query('SELECT '+stateFields+' FROM portfolio WHERE singleton')).rows[0])},
-    async save(revision,content,publish){
+    async save(revision,content,live){
       const result=await pool.query(`UPDATE portfolio SET draft=$1::jsonb,
-        live=CASE WHEN $2 THEN $1::jsonb ELSE live END, revision=revision+1, updated_at=now()
-        WHERE singleton AND revision=$3 RETURNING `+stateFields,[content,publish,revision]);
+        live=COALESCE($2::jsonb,live), revision=revision+1, updated_at=now()
+        WHERE singleton AND revision=$3 RETURNING `+stateFields,[content,live,revision]);
       return result.rowCount?unpack(result.rows[0]):null;
     },
     async account(){return (await pool.query('SELECT account FROM portfolio WHERE singleton')).rows[0].account},

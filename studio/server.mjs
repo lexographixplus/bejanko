@@ -212,25 +212,32 @@ const server=createServer(async(req,res)=>{
       }
       if(['preview','draft','publish'].includes(action)){
         const {content,revision}=payload;
-        const publish=action==='publish',cleaned=clean(content,publish);
+        const publish=action==='publish',portraitOnly=publish&&payload.portraitOnly===true;
+        const cleaned=clean(content,publish&&!portraitOnly);
         if(db)for(const slot of Object.keys(names)){
           const id=cleaned[slot].photo?.id;
           if(id)check(await db.hasPhoto(id),'Photo unavailable. Choose a new one.',404);
         }
         if(action==='preview')return send(render(cleaned,true),'text/html');
+        let live=publish?cleaned:null;
+        if(portraitOnly){
+          check(cleaned.home.photo?.id,'Upload an opening portrait first.');
+          const current=await state();
+          live={...current.live,home:{...current.live.home,photo:cleaned.home.photo}};
+        }
         if(db){
           check(Number.isSafeInteger(revision)&&revision>=0,'Invalid revision.');
           requireSession();
-          const saved=await db.save(revision,cleaned,publish);
+          const saved=await db.save(revision,cleaned,live);
           check(saved,'The draft changed in another window. Reload before saving.',409);
           return json(saved);
         }
         const current=state();
         check(current.revision===revision,'The draft changed in another window. Reload before saving.',409);
         const next={...current,revision:revision+1,draft:cleaned};
-        if(publish)next.live=cleaned;
+        if(publish)next.live=live;
         update(store,JSON.stringify(next,null,2)+'\n');
-        if(publish)await build(cleaned);
+        if(publish)await build(live);
         return json(next);
       }
     }
