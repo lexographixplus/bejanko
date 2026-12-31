@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,renameSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {request} from 'node:http';
@@ -13,7 +13,7 @@ const password=randomUUID();
 const changed=randomUUID();
 function start(dir,overrides={}){
   return spawn(process.execPath,['studio/server.mjs'],{env:{
-    ...process.env,TRUST_CLOUDFLARE_TUNNEL:'false',NODE_ENV:'production',PORT:'0',BIND_ADDRESS:'127.0.0.1',
+    ...process.env,STUDIO_STORAGE:'file',TRUST_CLOUDFLARE_TUNNEL:'false',NODE_ENV:'production',PORT:'0',BIND_ADDRESS:'127.0.0.1',
     DATA_DIR:dir,ADMIN_PASSWORD:password,PUBLIC_ORIGIN:origin,...overrides
   }});
 }
@@ -37,7 +37,7 @@ test('refuses insecure first start', {timeout:15000},async t=>{
   }
 });
 
-test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:30000}, async t=>{
+test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:90000}, async t=>{
   const dir=volume(t);
   let port,cookie='',child;
   async function boot(settings={}){
@@ -48,7 +48,7 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:3000
     child.stderr.on('data',chunk=>error+=chunk);
     const output=await new Promise((resolve,reject)=>{
       current.once('exit',()=>reject(new Error(error)));
-      current.stdout.once('data',chunk=>resolve(String(chunk)));
+      current.stdout.on('data',chunk=>{if(String(chunk).includes('Listening on '))resolve(String(chunk))});
     });
     port=Number(output.match(/Listening on (\d+)/)[1]);
   }
@@ -107,7 +107,22 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:3000
   const exit=once(child,'exit');
   child.kill();
   await exit;
-  await boot({TRUST_CLOUDFLARE_TUNNEL:'true'});
+  const migrate=process.env.TEST_MIGRATION==='1';
+  const settings={TRUST_CLOUDFLARE_TUNNEL:'true',STUDIO_STORAGE:migrate?'postgres':'file'};
+  const originalState=readFileSync(join(dir,'content.json'));
+  if(migrate){
+    assert.equal(process.env.PGDATABASE,'portfolio_migration_test');
+    const imagePath=join(dir,'.private',content.home.photo.id+'.webp');
+    renameSync(imagePath,imagePath+'.bak');
+    const invalid=start(dir,settings);
+    let error='';
+    invalid.stderr.on('data',chunk=>error+=chunk);
+    invalid.stdout.on('data',()=>invalid.kill());
+    assert.equal((await once(invalid,'exit'))[0],1);
+    assert.match(error,/Missing a referenced upload/);
+    renameSync(imagePath+'.bak',imagePath);
+  }
+  await boot(settings);
   const direct=call;
   const viaTunnel=(path,body,extra={})=>direct(path,body,{'x-forwarded-proto':'http','cf-visitor':'{"scheme":"https"}',...extra});
   const insecure={'cf-visitor':'{"scheme":"http"}'};
@@ -129,6 +144,26 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:3000
   const exported=(await call('/export')).text;
   assert.ok(exported.includes(uploaded.toString('base64')));
   assert.doesNotMatch(exported,/Unpublished draft/);
+  if(migrate){
+    const snapshot=(await call('/api/state')).json();
+    assert.deepEqual(snapshot,JSON.parse(originalState));
+    const photo=(await call('/api/upload',readFileSync('studio/originals/river.webp'))).json();
+    snapshot.draft.home.photo=photo;
+    const changes={content:snapshot.draft,revision:snapshot.revision};
+    const saves=await Promise.all([call('/api/publish',changes),call('/api/publish',changes)]);
+    assert.deepEqual(saves.map(s=>s.status).sort(),[200,409]);
+    const newer=randomUUID();
+    assert.equal((await call('/api/password',{password:newer,current:changed})).status,200);
+    const stopped=once(child,'exit');
+    child.kill();
+    await stopped;
+    await boot(settings);
+    await signIn(newer);
+    assert.match((await call('/')).text,/Unpublished draft/);
+    assert.equal((await call('/api/state')).json().live.home.photo.id,photo.id);
+    assert.ok((await call('/api/photo/home/'+content.home.photo.id)).raw.equals(uploaded));
+    assert.ok(readFileSync(join(dir,'content.json')).equals(originalState));
+  }
   await call('/api/logout',{});
   assert.equal((await call('/api/state')).status,401);
 });

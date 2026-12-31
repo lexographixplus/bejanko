@@ -27,3 +27,5 @@ studio/**
 !studio/originals/
 studio/originals/**
 !studio/originals/river.webp
+
+!studio/postgres.mjs

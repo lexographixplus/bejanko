@@ -10,16 +10,17 @@ export function check(ok,message,status=400){
   if(!ok)throw Object.assign(new Error(message),{status});
 }
 
-export async function access(directory,port,production){
+export async function access(directory,port,production,db){
   const file=join(directory,'password.json');
   const sessions=new Map();
   const cookie=production?'__Host-studio':'studio_'+port;
-  const setup=()=>!production&&!existsSync(file);
+  const setup=()=>!db&&!production&&!existsSync(file);
   async function encode(password){
     const salt=token();
     return JSON.stringify({salt,key:(await hash(password,salt)).toString('hex')});
   }
-  if(production){
+  if(db)delete process.env.ADMIN_PASSWORD;
+  else if(production){
     const password=process.env.ADMIN_PASSWORD;
     delete process.env.ADMIN_PASSWORD;
     if(!existsSync(file)){
@@ -56,7 +57,7 @@ export async function access(directory,port,production){
       if(!create){
         const candidate=change?current:password;
         check(typeof candidate==='string' && candidate.length<=256,'Enter your current password.');
-        const account=JSON.parse(readFileSync(file,'utf8'));
+        const account=db?await db.account():JSON.parse(readFileSync(file,'utf8'));
         const actual=await hash(candidate,account.salt);
         if(!timingSafeEqual(actual,Buffer.from(account.key,'hex'))){
           attempts.push(Date.now());
@@ -66,8 +67,11 @@ export async function access(directory,port,production){
       if(create||change){
         const account=await encode(password);
         if(change)check(valid(req),'Sign in again.',401);
-        writeFileSync(create?file:file+'.tmp',account,{mode:0o600,flag:create?'wx':'w'});
-        if(change)renameSync(file+'.tmp',file);
+        if(db)await db.changeAccount(JSON.parse(account));
+        else{
+          writeFileSync(create?file:file+'.tmp',account,{mode:0o600,flag:create?'wx':'w'});
+          if(change)renameSync(file+'.tmp',file);
+        }
         sessions.clear();
       }
       attempts=[];

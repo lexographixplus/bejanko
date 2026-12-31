@@ -9,6 +9,11 @@ services:
       TRUST_CLOUDFLARE_TUNNEL: ${TRUST_CLOUDFLARE_TUNNEL:-false}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       ADMIN_PASSWORD: ${SERVICE_PASSWORD_64_STUDIO}
+      STUDIO_STORAGE: postgres
+      PGHOST: ${STUDIO_DB_HOST}
+      PGDATABASE: portfolio
+      PGUSER: studio
+      PGPASSWORD: ${SERVICE_PASSWORD_64_STUDIODB}
     expose:
       - "3000"
     volumes:

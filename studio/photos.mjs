@@ -7,16 +7,23 @@ import {check} from './auth.mjs';
 
 export const names={home:'portrait',contact:'river'};
 const types={'image/jpeg':'jpeg','image/png':'png','image/webp':'webp'};
-export function photos(directory){
+export function photos(directory,db){
   function source(slot,id){
     check(Object.hasOwn(names,slot),'Unknown placement.');
     if(!id)return fileURLToPath(new URL('./originals/river.webp',import.meta.url));
-    check(typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id),'Invalid image reference.');
+    check(typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id),'Invalid image reference.');
+    if(db)return id;
     const file=join(directory,id+'.webp');
     check(existsSync(file),'Photo unavailable. Choose a new one.',404);
     return file;
   }
-  const image=(slot,id)=>readFileSync(source(slot,id));
+  async function image(slot,id){
+    const ref=source(slot,id);
+    if(!db||!id)return readFileSync(ref);
+    const bytes=await db.photo(ref);
+    check(bytes,'Photo unavailable. Choose a new one.',404);
+    return bytes;
+  }
   function normalize(slot,input={}){
     const id=input.id||'';
     source(slot,id);
@@ -41,7 +48,8 @@ export function photos(directory){
       check(false,'Cannot read that photo. Try another image under 50 megapixels.');
     }
     const id=randomUUID();
-    writeFileSync(join(directory,id+'.webp'),output,{flag:'wx',mode:0o600});
+    if(db)await db.addPhoto(id,output);
+    else writeFileSync(join(directory,id+'.webp'),output,{flag:'wx',mode:0o600});
     return {id};
   }
   return {image,normalize,upload};

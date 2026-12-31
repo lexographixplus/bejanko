@@ -1,4 +1,5 @@
 // Local Studio binds to loopback. Production runs behind the HTTPS proxy.
+import {postgresStore} from './postgres.mjs';
 import {access,check} from './auth.mjs';
 import {photos,names} from './photos.mjs';
 import {createServer} from 'node:http';
@@ -19,7 +20,7 @@ if(production){
 }
 const store=production?resolve(process.env.DATA_DIR,'content.json'):
   process.env.STUDIO_STATE?resolve(process.env.STUDIO_STATE):path('content.json');
-const state=()=>JSON.parse(readFileSync(store,'utf8'));
+
 const update=(file,contents)=>{
   writeFileSync(file+'.tmp',contents,{mode:production?0o600:0o644});
   renameSync(file+'.tmp',file);
@@ -27,28 +28,33 @@ const update=(file,contents)=>{
 
 const directory=join(dirname(store),'.private');
 mkdirSync(directory,{recursive:true,mode:0o700});
-const auth=await access(directory,port,production);
-const media=photos(directory);
-if(!existsSync(store))update(store,read('seed.json'));
+const storage=process.env.STUDIO_STORAGE||'file';
+check(['file','postgres'].includes(storage),'Unknown storage backend.');
+if(storage==='file')check(!existsSync(join(directory,'postgres-id')),'PostgreSQL required. Refusing stale files.');
+const db=storage==='postgres'?await postgresStore(store):null;
+const state=db?db.state:()=>JSON.parse(readFileSync(store,'utf8'));
+const auth=await access(directory,port,production,db);
+const media=photos(directory,db);
+if(!db&&!existsSync(store))update(store,read('seed.json'));
 const publicImages=Object.fromEntries(Object.entries(names).map(([slot,base])=>['/media/'+base+'.webp',slot]));
 function publishedImage(content,slot){
   return media.image(slot,content[slot].hidden?'':content[slot].photo?.id);
 }
-function build(content){
+async function build(content){
   if(production||process.env.STUDIO_STATE)return;
   const html=render(content);
   for(const [slot,base] of Object.entries(names)){
-    const img=publishedImage(content,slot);
+    const img=await publishedImage(content,slot);
     update(path('../site/media/'+base+'.webp'),img);
   }
   update(path('../site/index.html'),html);
   update(path('../index.html'),standalone(html));
 }
-const initial=state().live;
+const initial=(await state()).live;
 if(production){
   render(initial);
-  for(const slot of Object.keys(names))publishedImage(initial,slot);
-}else build(initial);
+  for(const slot of Object.keys(names))await publishedImage(initial,slot);
+}else await build(initial);
 if(process.argv.includes('--build'))process.exit();
 
 const fields={
@@ -122,7 +128,10 @@ const server=createServer(async(req,res)=>{
   const json=obj=>send(JSON.stringify(obj),'application/json');
   const host=req.headers.host;
   const url=req.url.split('?')[0];
-  if(url==='/healthz'&&['GET','HEAD'].includes(req.method))return send('ok');
+  if(url==='/healthz'&&['GET','HEAD'].includes(req.method)){
+    if(!db||await db.healthy().catch(()=>false))return send('ok');
+    return send('Unavailable','text/plain',503);
+  }
   if(production){
     if(host!==new URL(origin).host)return send('Unknown domain.','text/plain',403);
     let scheme=req.headers['x-forwarded-proto'];
@@ -146,19 +155,20 @@ const server=createServer(async(req,res)=>{
         return send(read('login.html').toString().replace('AUTH_MODE',auth.setup()?'setup':'login'),'text/html');
       }
       if(url==='/admin/admin.js')requireSession();
-      if(Object.hasOwn(publicImages,url))return send(publishedImage(state().live,publicImages[url]),'image/webp');
+      if(Object.hasOwn(publicImages,url))return send(await publishedImage((await state()).live,publicImages[url]),'image/webp');
       if(Object.hasOwn(assets,url)){const [path,mime]=assets[url];return send(read(path),mime)}
-      if(url==='/'||url==='/index.html')return send(render(state().live),'text/html');
+      if(url==='/'||url==='/index.html')return send(render((await state()).live),'text/html');
       requireSession();
-      if(url==='/api/state')return json(state());
+      if(url==='/api/state')return json(await state());
       if(url.startsWith('/api/photo/')){
         const [, , ,slot,id]=url.split('/');
-        return send(media.image(slot,id==='original'?'':id),'image/webp');
+        return send(await media.image(slot,id==='original'?'':id),'image/webp');
       }
       if(url==='/export'){
         res.setHeader('Content-Disposition','attachment; filename="Portfolio.html"');
-        const {live}=state();
-        const images=Object.fromEntries(Object.entries(names).map(([slot,base])=>[base,publishedImage(live,slot)]));
+        const {live}=await state();
+        const images={};
+        for(const [slot,base] of Object.entries(names))images[base]=await publishedImage(live,slot);
         return send(standalone(render(live),images),'text/html');
       }
     }
@@ -186,12 +196,25 @@ const server=createServer(async(req,res)=>{
       }
       if(['preview','draft','publish'].includes(action)){
         const {content,revision}=payload;
-        const current=state(),publish=action==='publish',cleaned=clean(content,publish);
+        const publish=action==='publish',cleaned=clean(content,publish);
+        if(db)for(const slot of Object.keys(names)){
+          const id=cleaned[slot].photo?.id;
+          if(id)check(await db.hasPhoto(id),'Photo unavailable. Choose a new one.',404);
+        }
         if(action==='preview')return send(render(cleaned,true),'text/html');
+        if(db){
+          check(Number.isSafeInteger(revision)&&revision>=0,'Invalid revision.');
+          requireSession();
+          const saved=await db.save(revision,cleaned,publish);
+          check(saved,'The draft changed in another window. Reload before saving.',409);
+          return json(saved);
+        }
+        const current=state();
         check(current.revision===revision,'The draft changed in another window. Reload before saving.',409);
         const next={...current,revision:revision+1,draft:cleaned};
-        if(publish){next.live=cleaned;build(cleaned)}
+        if(publish)next.live=cleaned;
         update(store,JSON.stringify(next,null,2)+'\n');
+        if(publish)await build(cleaned);
         return json(next);
       }
     }
