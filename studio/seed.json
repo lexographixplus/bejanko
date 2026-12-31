@@ -1,0 +1,50 @@
+{
+  "revision": 0,
+  "live": {
+    "home": {
+      "name": "Portfolio",
+      "field": "",
+      "headline": "Coming soon.",
+      "intro": "",
+      "cta": "",
+      "photo": {
+        "alt": ""
+      }
+    },
+    "work": {
+      "hidden": true,
+      "navigation": "Work",
+      "title": "Selected work",
+      "items": []
+    },
+    "about": {
+      "hidden": true,
+      "navigation": "About",
+      "label": "About",
+      "title": "",
+      "body": "",
+      "cta": ""
+    },
+    "experience": {
+      "hidden": true,
+      "navigation": "Experience",
+      "title": "Experience",
+      "items": []
+    },
+    "education": {
+      "hidden": true,
+      "title": "Education",
+      "items": []
+    },
+    "contact": {
+      "hidden": true,
+      "navigation": "Contact",
+      "title": "Contact",
+      "body": "",
+      "email": "",
+      "linkedin": "",
+      "place": "",
+      "back": "Back to top"
+    }
+  }
+}

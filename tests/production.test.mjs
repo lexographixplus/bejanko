@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {request} from 'node:http';
+import {randomUUID} from 'node:crypto';
+
+const origin='https://portfolio.example.com';
+const password=randomUUID();
+const changed=randomUUID();
+function start(dir,overrides={}){
+  return spawn(process.execPath,['studio/server.mjs'],{env:{
+    ...process.env,NODE_ENV:'production',PORT:'0',BIND_ADDRESS:'127.0.0.1',
+    DATA_DIR:dir,ADMIN_PASSWORD:password,PUBLIC_ORIGIN:origin,...overrides
+  }});
+}
+function volume(t){
+  const dir=mkdtempSync(join(tmpdir(),'portfolio-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+
+test('refuses insecure first start', {timeout:15000},async t=>{
+  const dir=volume(t);
+  for(const [settings,message] of [[{PUBLIC_ORIGIN:'http://portfolio.example.com'},'PUBLIC_ORIGIN'],[{ADMIN_PASSWORD:''},'ADMIN_PASSWORD']]){
+    const child=start(dir,settings);
+    t.after(()=>child.kill());
+    let error='';
+    child.stderr.on('data',chunk=>error+=chunk);
+    child.stdout.on('data',()=>child.kill());
+    const [code]=await once(child,'exit');
+    assert.equal(code,1);
+    assert.ok(error.includes(message));
+  }
+});
+
+test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:30000}, async t=>{
+  const dir=volume(t);
+  let port,cookie='',child;
+  async function boot(){
+    child=start(dir);
+    const current=child;
+    t.after(()=>current.kill());
+    let error='';
+    child.stderr.on('data',chunk=>error+=chunk);
+    const output=await new Promise((resolve,reject)=>{
+      current.once('exit',()=>reject(new Error(error)));
+      current.stdout.once('data',chunk=>resolve(String(chunk)));
+    });
+    port=Number(output.match(/Listening on (\d+)/)[1]);
+  }
+  function call(path,body,extra={}){
+    const upload=Buffer.isBuffer(body);
+    const headers={host:new URL(origin).host,origin,'x-forwarded-proto':'https',
+      'x-studio':'editor','content-type':upload?'image/webp':'application/json',cookie,...extra};
+    return new Promise((resolve,reject)=>{
+      const req=request({hostname:'127.0.0.1',port,path,method:body?'POST':'GET',headers},res=>{
+        const parts=[];
+        res.on('data',chunk=>parts.push(chunk));
+        res.on('end',()=>{
+          const raw=Buffer.concat(parts);
+          resolve({raw,status:res.statusCode,headers:res.headers,text:raw.toString(),json:()=>JSON.parse(raw)});
+        });
+      });
+      req.on('error',reject);
+      req.end(upload?body:JSON.stringify(body));
+    });
+  }
+  async function signIn(secret){
+    const response=await call('/api/login',{password:secret});
+    assert.equal(response.status,200);
+    const value=response.headers['set-cookie'][0];
+    assert.match(value,/^__Host-studio=.*Path=\/; HttpOnly; SameSite=Strict;.*Secure/);
+    cookie=value.split(';')[0];
+  }
+  await boot();
+  assert.equal((await call('/healthz',undefined,{host:'127.0.0.1'})).status,200);
+  assert.equal((await call('/',undefined,{host:'other.example.com'})).status,403);
+  assert.equal((await call('/',undefined,{'x-forwarded-proto':'http'})).status,403);
+  assert.equal((await call('/api/login',{password},{origin:'https://other.example.com'})).status,403);
+  assert.equal((await call('/api/setup',{password})).status,403);
+  assert.match((await call('/admin/')).text,/data-mode="login"/);
+  for(const path of ['/admin/admin.js','/export','/api/state','/api/photo/home/original']){
+    assert.equal((await call(path)).status,401);
+  }
+  for(const path of ['upload','draft','publish','preview','password'])assert.equal((await call('/api/'+path,{})).status,401);
+  await signIn(password);
+  const original=(await call('/media/portrait.webp')).raw;
+  const {live:content,revision}=(await call('/api/state')).json();
+  content.home.headline='Updated headline';
+  content.home.photo=(await call('/api/upload',readFileSync('studio/originals/river.webp'))).json();
+  assert.ok(content.home.photo.id);
+  const uploaded=(await call('/api/photo/home/'+content.home.photo.id)).raw;
+  assert.ok(!original.equals(uploaded));
+  const draft=(await call('/api/draft',{content,revision})).json();
+  assert.equal((await call('/api/publish',{content,revision})).status,409);
+  assert.ok((await call('/media/portrait.webp')).raw.equals(original));
+  assert.doesNotMatch((await call('/')).text,/Updated headline/);
+  const published=(await call('/api/publish',{content,revision:draft.revision})).json();
+  content.home.headline='Unpublished draft';
+  assert.equal((await call('/api/draft',{content,revision:published.revision})).status,200);
+  assert.equal((await call('/api/password',{password:changed,current:password})).status,200);
+  await signIn(changed);
+  const exit=once(child,'exit');
+  child.kill();
+  await exit;
+  await boot();
+  assert.equal((await call('/api/state')).status,401);
+  assert.equal((await call('/api/login',{password})).status,401);
+  await signIn(changed);
+  const live=(await call('/')).text;
+  assert.match(live,/Updated headline/);
+  assert.doesNotMatch(live,/Unpublished draft/);
+  assert.equal((await call('/api/state')).json().draft.home.headline,'Unpublished draft');
+  assert.ok((await call('/media/portrait.webp')).raw.equals(uploaded));
+  const exported=(await call('/export')).text;
+  assert.ok(exported.includes(uploaded.toString('base64')));
+  assert.doesNotMatch(exported,/Unpublished draft/);
+  await call('/api/logout',{});
+  assert.equal((await call('/api/state')).status,401);
+});

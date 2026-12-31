@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio Studio</title>
+<link rel="icon" href="/media/mark.svg">
+<link rel="stylesheet" href="admin.css">
+<script defer src="admin.js"></script>
+</head>
+<body class="studio">
+  <button id="shade" aria-label="Close navigation" hidden></button>
+  <aside id="rail">
+    <div class="logo"><svg><use href="icons.svg#mark"/></svg>Studio<button class="icon" id="closeNav" aria-label="Close menu"><svg><use href="icons.svg#close"/></svg></button></div>
+    <nav aria-label="Editor">
+      <h2>Page sections</h2>
+      <div id="sections"></div>
+      <h2>Workspace</h2>
+      <div id="settings"></div>
+      <a href="/export" download><svg><use href="icons.svg#export"/></svg>Export website</a>
+    </nav>
+    <div class="profile">
+      <div class="avatar"></div>
+      <div><strong id="owner"></strong><small>Administrator</small></div>
+      <button class="icon" id="logout" aria-label="Sign out" title="Sign out"><svg><use href="icons.svg#out"/></svg></button>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header>
+      <button class="icon" id="openNav" aria-label="Open navigation" aria-controls="rail" aria-expanded="false"><svg><use href="icons.svg#menu"/></svg></button>
+      <div class="crumb">Portfolio <span>/</span> <strong id="crumb">Opening</strong></div>
+      <button id="save" title="Save draft now (Ctrl or Cmd + S)"><span id="status" role="status">Loading…</span></button>
+      <a href="/" target="_blank" rel="noopener" class="site-link" aria-label="View site"><span>View site</span> <svg><use href="icons.svg#external"/></svg></a>
+      <button id="publish" class="primary">Publish <svg><use href="icons.svg#upload"/></svg></button>
+    </header>
+    <div id="notice" role="alert" hidden></div>
+    <main>
+      <section class="editor">
+        <div id="form"></div>
+      </section>
+      <section class="preview" aria-label="Website preview">
+        <div class="toolbar">
+          <h2><i></i>Live preview</h2>
+          <div class="devices">
+            <button class="icon" id="desktop" title="Desktop" aria-label="Desktop preview" aria-pressed="true"><svg><use href="icons.svg#screen"/></svg></button>
+            <button class="icon" id="mobile" title="Mobile" aria-label="Mobile preview" aria-pressed="false"><svg><use href="icons.svg#phone"/></svg></button>
+          </div>
+          <button class="icon" id="expand" aria-label="Expand preview" title="Expand preview"><svg><use href="icons.svg#expand"/></svg></button>
+        </div>
+        <div id="canvas">
+          <div id="screen"><iframe title="Draft website preview" sandbox="allow-same-origin" src="about:blank"></iframe></div>
+        </div>
+        <div class="caption"><span id="viewport"></span><span>Draft preview</span></div>
+      </section>
+    </main>
+  </div>
+  <button id="peek" class="primary"><svg><use href="icons.svg#eye"/></svg>Preview</button>
+  <dialog id="confirm"><h2></h2><p></p><div><button id="cancel">Cancel</button><button id="agree" class="primary"></button></div></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

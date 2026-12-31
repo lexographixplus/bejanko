@@ -1,0 +1,21 @@
+services:
+  portfolio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      ADMIN_PASSWORD: ${SERVICE_PASSWORD_64_STUDIO}
+    expose:
+      - "3000"
+    volumes:
+      - portfolio-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  portfolio-data:

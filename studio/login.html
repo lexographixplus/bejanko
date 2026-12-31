@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-mode="AUTH_MODE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Portfolio Studio | Sign in</title>
+<link rel="icon" href="/media/mark.svg">
+<link rel="stylesheet" href="admin.css">
+<script defer src="login.js"></script>
+</head>
+<body class="auth">
+<div class="scene">
+  <div class="logo"><svg><use href="icons.svg#mark"/></svg>Studio</div>
+  <div class="signature">Portfolio</div>
+</div>
+<main class="access">
+  <form id="auth">
+    <div class="stamp"><svg><use href="icons.svg#security"/></svg></div>
+    <h1><span class="setup">Set your password</span><span class="login">Welcome back</span></h1>
+    <p class="setup">Create a password for your local portfolio editor. You’ll use it each time you sign in.</p>
+    <p class="login">Sign in to manage your portfolio.</p>
+    <label for="password"><span class="setup">New password</span><span class="login">Password</span></label>
+    <div class="secret"><input type="password" id="password" name="password" required maxlength="256" autocomplete="current-password"><button type="button" aria-label="Show password"><svg><use href="icons.svg#eye"/></svg></button></div>
+    <small class="setup">Use at least 12 characters.</small>
+    <div class="setup">
+      <label for="repeat">Confirm password</label>
+      <div class="secret"><input type="password" id="repeat" autocomplete="new-password" maxlength="256"><button type="button" aria-label="Show confirmation"><svg><use href="icons.svg#eye"/></svg></button></div>
+    </div>
+    <p role="alert"></p>
+    <button class="primary" type="submit"><span class="setup">Create password</span><span class="login">Sign in</span><svg><use href="icons.svg#right"/></svg></button>
+    <a href="/">View portfolio <svg><use href="icons.svg#external"/></svg></a>
+  </form>
+</main>
+</body>
+</html>
