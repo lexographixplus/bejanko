@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     init: true
     environment:
+      TRUST_CLOUDFLARE_TUNNEL: ${TRUST_CLOUDFLARE_TUNNEL:-false}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       ADMIN_PASSWORD: ${SERVICE_PASSWORD_64_STUDIO}
     expose:

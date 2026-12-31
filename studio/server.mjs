@@ -10,6 +10,7 @@ const port=Number(process.env.PORT || 4178);
 const path=name=>fileURLToPath(new URL(name,import.meta.url));
 const read=name=>readFileSync(path(name));
 const production=process.env.NODE_ENV==='production';
+const tunnel=process.env.TRUST_CLOUDFLARE_TUNNEL==='true';
 const origin=process.env.PUBLIC_ORIGIN?.replace(/\/$/,'');
 if(production){
   check(origin?.startsWith('https://')&&new URL(origin).origin===origin,
@@ -123,8 +124,17 @@ const server=createServer(async(req,res)=>{
   const url=req.url.split('?')[0];
   if(url==='/healthz'&&['GET','HEAD'].includes(req.method))return send('ok');
   if(production){
-    if(host!==new URL(origin).host || req.headers['x-forwarded-proto']!=='https')
-      return send('Use the configured HTTPS domain.','text/plain',403);
+    if(host!==new URL(origin).host)return send('Unknown domain.','text/plain',403);
+    let scheme=req.headers['x-forwarded-proto'];
+    // Only enable for a trusted Cloudflare Tunnel terminating on the local proxy.
+    if(tunnel){
+      try{scheme=JSON.parse(req.headers['cf-visitor'])?.scheme}catch{scheme=null}
+      if(scheme==='http'&&['GET','HEAD'].includes(req.method)&&req.url.startsWith('/')){
+        res.setHeader('Location',origin+req.url);
+        return send('Use HTTPS.','text/plain',308);
+      }
+    }
+    if(scheme!=='https')return send('Use the configured HTTPS domain.','text/plain',403);
     res.setHeader('Strict-Transport-Security','max-age=31536000');
   }else if(!['127.0.0.1:'+port,'localhost:'+port].includes(host))return send('Local access only','text/plain',403);
   const requireSession=()=>check(auth.valid(req),'Sign in to continue.',401);

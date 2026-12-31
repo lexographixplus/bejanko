@@ -24,6 +24,10 @@ Use the complete app for remote editing. The public homepage and Studio share a 
 
 See [Coolify’s Compose guide](https://coolify.io/docs/applications/builds/docker-compose) for domain routing, generated variables and storage.
 
+## Cloudflare Tunnel with local HTTP ingress
+
+When a trusted Cloudflare Tunnel delivers all requests to the same host’s HTTP proxy, set `TRUST_CLOUDFLARE_TUNNEL=true` and turn off the proxy’s HTTP redirect for this application. Keep the public origin and browser URL on HTTPS. The app reads Cloudflare’s original scheme from CF-Visitor, redirects HTTP page requests and rejects writes without HTTPS. Keep direct access to the origin restricted. For a normal HTTPS proxy, keep the setting false and enable HTTPS redirects in Coolify.
+
 ## Switching to the permanent domain
 
 Point the new domain to the same server. In the **same application**, replace the service domain with `https://yourdomain.com:3000` and set `PUBLIC_ORIGIN` to `https://yourdomain.com`. Redeploy using the existing volume, verify HTTPS and sign back in at `/admin/`. Test the public homepage and a draft before retiring the temporary address. The portfolio uses relative links, so editing the source or moving uploads is unnecessary. If you want the temporary hostname to forward visitors, configure a redirect at the proxy.
