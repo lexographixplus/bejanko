@@ -7,6 +7,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {request} from 'node:http';
 import {randomUUID} from 'node:crypto';
+import {writingURL} from '../studio/render.mjs';
+
+test('My Writings accepts domains and HTTPS, and rejects unsafe or incomplete addresses',()=>{
+  assert.equal(writingURL(' blog.example.com '),'https://blog.example.com/');
+  assert.equal(writingURL('https://example.com/essays?a=1&b=2'),'https://example.com/essays?a=1&b=2');
+  for(const value of ['',undefined,'javascript:alert(1)','http://example.com','https:/example.com','//example.com','https://user:password@example.com','example..com']){
+    assert.equal(writingURL(value),'');
+  }
+});
 
 const origin='https://portfolio.example.com';
 const password=randomUUID();
@@ -14,7 +23,7 @@ const changed=randomUUID();
 function start(dir,overrides={}){
   return spawn(process.execPath,['studio/server.mjs'],{env:{
     ...process.env,STUDIO_STORAGE:'file',TRUST_CLOUDFLARE_TUNNEL:'false',NODE_ENV:'production',PORT:'0',BIND_ADDRESS:'127.0.0.1',
-    DATA_DIR:dir,ADMIN_PASSWORD:password,PUBLIC_ORIGIN:origin,...overrides
+    DATA_DIR:dir,ADMIN_PASSWORD:password,PUBLIC_ORIGIN:origin,WRITINGS_URL:'https://journal.example.org',...overrides
   }});
 }
 function volume(t){
@@ -90,12 +99,19 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
   await signIn(password);
   const original=(await call('/media/portrait.webp')).raw;
   const {live:content,revision}=(await call('/api/state')).json();
+  assert.equal(content.home.writings,'https://journal.example.org/');
+  content.home.writings='';
+  assert.doesNotMatch((await call('/api/preview',{content})).text,/class="writings"/);
+  content.home.writings='javascript:alert(1)';
+  assert.equal((await call('/api/publish',{content,revision})).status,400);
+  content.home.writings='writing.example.com';
   content.home.headline='Updated headline';
   content.home.photo=(await call('/api/upload',readFileSync('studio/originals/river.webp'))).json();
   assert.ok(content.home.photo.id);
   const uploaded=(await call('/api/photo/home/'+content.home.photo.id)).raw;
   assert.ok(!original.equals(uploaded));
   const draft=(await call('/api/draft',{content,revision})).json();
+  assert.match((await call('/')).text,/href="https:\/\/journal\.example\.org\/"/);
   assert.equal((await call('/api/publish',{content,revision})).status,409);
   assert.ok((await call('/media/portrait.webp')).raw.equals(original));
   assert.doesNotMatch((await call('/')).text,/Updated headline/);
@@ -137,11 +153,13 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
   assert.equal((await call('/api/login',{password})).status,401);
   await signIn(changed);
   const live=(await call('/')).text;
+  assert.match(live,/href="https:\/\/writing\.example\.com\/" target="_blank" rel="noopener noreferrer">My Writings/);
   assert.match(live,/Updated headline/);
   assert.doesNotMatch(live,/Unpublished draft/);
   assert.equal((await call('/api/state')).json().draft.home.headline,'Unpublished draft');
   assert.ok((await call('/media/portrait.webp')).raw.equals(uploaded));
   const exported=(await call('/export')).text;
+  assert.match(exported,/href="https:\/\/writing\.example\.com\/"/);
   assert.ok(exported.includes(uploaded.toString('base64')));
   assert.doesNotMatch(exported,/Unpublished draft/);
   if(migrate){

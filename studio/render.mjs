@@ -19,6 +19,20 @@ function list(items,projects=false) {
   }).join('\n');
 }
 
+// Accept a bare domain or an HTTPS address. Never render credentials or executable schemes.
+export function writingURL(value){
+  const raw=typeof value==='string'?value.trim():'';
+  if(!raw||raw.length>2048||/[\s\\\x00-\x1f]/.test(raw))return '';
+  try{
+    const address=raw.replace(/^https:\/\//i,'');
+    if(!/^[^/:@?#]+(?:\:\d+)?(?:[/?#]|$)/.test(address))return '';
+    const url=new URL('https://'+address);
+    const labels=url.hostname.split('.');
+    if(labels.length<2||labels.some(label=>!label||label.startsWith('-')||label.endsWith('-')))return '';
+    return url.href;
+  }catch{return ''}
+}
+
 export function render(data,preview=false){
   const {home,work,about,experience,education,contact}=data;
   function photo(slot){
@@ -32,7 +46,12 @@ export function render(data,preview=false){
   const visible = key => !data[key].hidden && (!data[key].items || data[key].items.some(i=>!i.hidden && i.title));
   const sections=['work','about','experience','education','contact'].filter(visible);
   const logo='<a class="wordmark" href="#top">'+escape(home.name)+'</a>';
-  const nav=sections.filter(k=>data[k].navigation).map(k=>'<a href="#'+k+'">'+escape(data[k].navigation)+(k==='contact'?' '+icon('arrow'):'')+'</a>').join('\n');
+  const writings=writingURL(home.writings??process.env.WRITINGS_URL);
+  const links=sections.filter(k=>k!=='contact'&&data[k].navigation)
+    .map(k=>'<a href="#'+k+'">'+escape(data[k].navigation)+'</a>');
+  if(writings)links.push('<a class="writings" href="'+escape(writings)+'" target="_blank" rel="noopener noreferrer">My Writings '+icon('arrow')+'<span class="sr-only"> (opens in a new tab)</span></a>');
+  if(visible('contact')&&contact.navigation)links.push('<a class="contact-link" href="#contact">'+escape(contact.navigation)+' '+icon('down')+'</a>');
+  const nav=links.join('\n');
   const linkedin=/^https:\/\/(www\.)?linkedin\.com\//i.test(contact.linkedin);
   const record=k=>visible(k)?'<div class="record" id="'+k+'"><h2>'+escape(data[k].title)+'</h2><div class="entries">'+list(data[k].items)+'</div></div>':'';
   return `<!doctype html>
@@ -50,11 +69,11 @@ export function render(data,preview=false){
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
 ${icons}
+<div class="navbar">${logo}
+  ${nav?'<button class="menu" aria-expanded="false" aria-controls="pages"><span>Menu</span><i aria-hidden="true"></i></button><nav id="pages" aria-label="Main">'+nav+'</nav>':''}
+</div>
 <header class="hero">
   ${photo('home')}
-  <div class="navbar">${logo}
-    ${nav?'<button class="menu" aria-expanded="false" aria-controls="pages">Menu</button><nav id="pages" aria-label="Main">'+nav+'</nav>':''}
-  </div>
   <div class="intro">
     ${tag(home.field)}
     <h1>${lines(home.headline)}</h1>

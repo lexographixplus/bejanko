@@ -7,6 +7,7 @@ services:
     init: true
     environment:
       TRUST_CLOUDFLARE_TUNNEL: ${TRUST_CLOUDFLARE_TUNNEL:-false}
+      WRITINGS_URL: ${WRITINGS_URL}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       ADMIN_PASSWORD: ${SERVICE_PASSWORD_64_STUDIO}
       STUDIO_STORAGE: postgres

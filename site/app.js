@@ -1,22 +1,50 @@
 document.documentElement.classList.remove('static');
 const menu=document.querySelector('.menu');
-const nav=document.querySelector('nav');
+const nav=document.querySelector('#pages');
+const bar=document.querySelector('.navbar');
 if(menu){
   function toggle(open){
-    menu.setAttribute('aria-expanded',open);
+    menu.setAttribute('aria-expanded',String(open));
     nav.classList.toggle('open',open);
-    menu.textContent=open?'Close':'Menu';
+    menu.querySelector('span').textContent=open?'Close':'Menu';
   }
   menu.addEventListener('click',()=>toggle(!nav.classList.contains('open')));
-  document.addEventListener('click',e=>{if(!menu.contains(e.target))toggle(false)});
+  document.addEventListener('click',e=>{if(!menu.contains(e.target)&&nav.classList.contains('open'))toggle(false)});
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}
   });
-  document.querySelector('.navbar').addEventListener('focusout',e=>{
-    if(!e.currentTarget.contains(e.relatedTarget))toggle(false)
+  bar.addEventListener('focusout',e=>{
+    if(e.relatedTarget&&!bar.contains(e.relatedTarget))toggle(false)
   });
-  matchMedia('(max-width:720px)').addEventListener('change',()=>toggle(false));
+  matchMedia('(max-width:880px)').addEventListener('change',()=>toggle(false));
 }
+
+// Keep the current section visible when scrolling by hand as well as by link.
+const sections=[...document.querySelectorAll('nav a[href^="#"]')].map(a=>[a,document.querySelector(a.hash)]).filter(([,target])=>target);
+let queued=false,current;
+function syncBar(){
+  queued=false;
+  bar.classList.toggle('scrolled',scrollY>30);
+  let active;
+  for(const [a,section] of sections){
+    if(section.getBoundingClientRect().top<=innerHeight*.32)active=a;
+  }
+  const last=sections.at(-1);
+  if(last&&scrollY>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2)active=last[0];
+  if(active!==current){
+    current?.removeAttribute('aria-current');
+    active?.setAttribute('aria-current','location');
+    current=active;
+  }
+}
+function scheduleBar(){
+  if(!queued){queued=true;requestAnimationFrame(syncBar)}
+}
+addEventListener('scroll',scheduleBar,{passive:true});
+addEventListener('resize',scheduleBar);
+addEventListener('pageshow',scheduleBar);
+document.addEventListener('toggle',scheduleBar,true);
+syncBar();
 
 // Start with readable content, even when opening a deep link or using a basic browser.
 if('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches){

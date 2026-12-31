@@ -4,7 +4,7 @@ import {access,check} from './auth.mjs';
 import {photos,names} from './photos.mjs';
 import {createServer} from 'node:http';
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs';
-import {render,standalone} from './render.mjs';
+import {render,standalone,writingURL} from './render.mjs';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
 const port=Number(process.env.PORT || 4178);
@@ -58,7 +58,7 @@ if(production){
 if(process.argv.includes('--build'))process.exit();
 
 const fields={
-  home:'name field headline intro cta',work:'navigation title',
+  home:'name field headline intro cta writings',work:'navigation title',
   about:'navigation label title body cta', experience:'navigation title',education:'title',
   contact:'navigation title body email linkedin place back'
 };
@@ -77,7 +77,10 @@ function clean(content,live){
     const v=content?.[key];
     check(v && typeof v==='object','A section is missing.');
     const s=data[key]=pick(v,keys);
-    if(key!=='home')s.hidden=!!v.hidden;
+    if(key==='home'){
+      if(v.writings===undefined)s.writings=writingURL(process.env.WRITINGS_URL);
+      if(live&&s.writings)check(writingURL(s.writings),'Check My Writings in Opening. Use a domain or a full HTTPS link.');
+    }else s.hidden=!!v.hidden;
     if(Object.hasOwn(names,key)&&v.photo)s.photo=media.normalize(key,v.photo);
     if(['work','experience','education'].includes(key)){
       check(Array.isArray(v.items)&&v.items.length<=100,'Each list can have up to 100 entries.');
@@ -159,7 +162,13 @@ const server=createServer(async(req,res)=>{
       if(Object.hasOwn(assets,url)){const [path,mime]=assets[url];return send(read(path),mime)}
       if(url==='/'||url==='/index.html')return send(render((await state()).live),'text/html');
       requireSession();
-      if(url==='/api/state')return json(await state());
+      if(url==='/api/state'){
+        const data=await state();
+        for(const version of [data.live,data.draft]){
+          if(version)version.home.writings??=writingURL(process.env.WRITINGS_URL);
+        }
+        return json(data);
+      }
       if(url.startsWith('/api/photo/')){
         const [, , ,slot,id]=url.split('/');
         return send(await media.image(slot,id==='original'?'':id),'image/webp');

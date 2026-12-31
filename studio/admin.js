@@ -1,7 +1,7 @@
 'use strict';
 const labels={home:'Opening',work:'Selected work',about:'About',experience:'Experience',education:'Education',contact:'Contact',photos:'Photos',security:'Security'};
 const fields={
- home:{name:'Display name',field:'Area of work',headline:'Headline',intro:'Introduction',cta:'Button text'},
+ home:{name:'Display name',field:'Area of work',headline:'Headline',intro:'Introduction',cta:'Button text',writings:'My Writings URL'},
  work:{navigation:'Menu label',title:'Heading'},
  about:{navigation:'Menu label',label:'Section label',title:'Heading',body:'About text',cta:'Button text'},
  experience:{navigation:'Menu label',title:'Heading'},
@@ -136,6 +136,10 @@ function input(parent,obj,key,title){
   el.maxLength=key==='headline'?65:multiline?12000:key==='navigation'?24:key==='alt'?300:240;
   if(key==='email')el.type='email';
   if(key==='linkedin')el.type='url';
+  if(key==='writings'){
+    el.inputMode='url';el.spellcheck=false;el.maxLength=2048;el.autocapitalize='none';
+    el.placeholder='https://yourdomain.com';
+  }
   el.setAttribute('aria-label',title);
   const count=make('span','counter');
   if(key==='headline')top.append(count);
@@ -149,6 +153,10 @@ function input(parent,obj,key,title){
     change();
   };
   label.append(top,el);parent.append(label);
+  if(key==='writings'){
+    const help=make('p','hint','Enter a domain or HTTPS link. My Writings opens in a new tab. Clear the field and publish to hide it.');
+    help.id='writings-help';el.setAttribute('aria-describedby',help.id);parent.append(help);
+  }
 }
 function toggle(model,title){
   const label=make('label','switch'),el=make('input');
@@ -375,14 +383,17 @@ async function preview(){
       const menu=doc.querySelector('.menu'),nav=doc.querySelector('nav');
       if(menu)menu.onclick=()=>{
         const open=nav.classList.toggle('open');
-        menu.textContent=open?'Close':'Menu';
+        menu.querySelector('span').textContent=open?'Close':'Menu';
         menu.setAttribute('aria-expanded',open);
       };
+      const bar=doc.querySelector('.navbar');
+      doc.addEventListener('scroll',()=>bar.classList.toggle('scrolled',doc.documentElement.scrollTop>30),{passive:true});
       doc.addEventListener('click',e=>{
         const a=e.target.closest('a');
         if(!a)return;
         e.preventDefault();
         if(nav?.classList.contains('open'))menu.click();
+        if(a.classList.contains('writings')){window.open(a.href,'_blank','noopener,noreferrer');return}
         if(a.hash)doc.getElementById(a.hash.slice(1))?.scrollIntoView({block:'start'});
       });
       fit();
@@ -390,7 +401,7 @@ async function preview(){
     };
     frame.srcdoc=html.replaceAll('href="media/','href="/media/').replace('href="style.css"','href="/style.css"')
       .replace('<script defer src="app.js"></script>','')
-      .replace('</head>','<style>*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.static nav{display:none}.static .menu{display:block}@media(min-width:721px){.static nav{display:flex}.static .menu{display:none}}</style></head>');
+      .replace('</head>','<style>*{animation:none!important;transition:none!important;scroll-behavior:auto!important}</style></head>');
     $('.caption span:last-child').textContent=data[key]?.hidden?'Section hidden':'Draft preview';
   }catch(e){report(e)}
 }
