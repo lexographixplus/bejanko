@@ -4,6 +4,7 @@ import {access,check} from './auth.mjs';
 import {photos,names} from './photos.mjs';
 import {createServer} from 'node:http';
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs';
+import {networks,profileURL,socialsHidden} from './social.mjs';
 import {render,standalone,writingURL} from './render.mjs';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
@@ -60,7 +61,7 @@ if(process.argv.includes('--build'))process.exit();
 const fields={
   home:'name field headline intro cta writings',work:'navigation title',
   about:'navigation label title body cta', experience:'navigation title',education:'title',
-  contact:'navigation title body email linkedin place back'
+  contact:'navigation title body email place back '+Object.keys(networks).join(' ')
 };
 function clean(content,live){
   function pick(input,keys){
@@ -81,6 +82,7 @@ function clean(content,live){
       if(v.writings===undefined)s.writings=writingURL(process.env.WRITINGS_URL);
       if(live&&s.writings)check(writingURL(s.writings),'Check My Writings in Opening. Use a domain or a full HTTPS link.');
     }else s.hidden=!!v.hidden;
+    if(key==='contact')s.hideSocials=Boolean(socialsHidden(v));
     if(Object.hasOwn(names,key)&&v.photo)s.photo=media.normalize(key,v.photo);
     if(['work','experience','education'].includes(key)){
       check(Array.isArray(v.items)&&v.items.length<=100,'Each list can have up to 100 entries.');
@@ -90,9 +92,13 @@ function clean(content,live){
   }
   if(live){
     check(data.home.name&&data.home.headline,'Add your name and headline before publishing.');
-    const {email,linkedin,hidden}=data.contact;
+    const {email,hidden,hideSocials}=data.contact;
     check(hidden||!email||/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email),'Check the contact email.');
-    check(hidden||!linkedin||/^https:\/\/(www\.)?linkedin\.com\/\S+$/i.test(linkedin),'Use a full https://www.linkedin.com/ profile link.');
+    for(const [key,network] of Object.entries(networks)){
+      if(hideSocials&&(key!=='linkedin'||hidden))continue;
+      const value=data.contact[key];
+      check(!value||profileURL(key,value),'Check '+network.name+' in Social links. Use a profile URL such as '+network.example+'.');
+    }
   }
   return data;
 }
@@ -101,6 +107,7 @@ const assets={
   '/app.js':['../site/app.js','text/javascript'],
   '/admin/login.js':['login.js','text/javascript'],
   '/admin/icons.svg':['icons.svg','image/svg+xml'],
+  '/admin/social.mjs':['social.mjs','text/javascript'],
   '/admin/admin.js':['admin.js','text/javascript'],
   '/admin/admin.css':['admin.css','text/css']
 };

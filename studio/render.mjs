@@ -1,3 +1,4 @@
+import {networks,profileURL,socialsHidden} from './social.mjs';
 import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
 const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -33,6 +34,15 @@ export function writingURL(value){
   }catch{return ''}
 }
 
+function socialLinks(contact){
+  if(socialsHidden(contact))return '';
+  const links=Object.entries(networks).map(([key,{name,path}])=>{
+    const href=profileURL(key,contact[key]);
+    return href?`<a href="${escape(href)}" title="${name}" aria-label="${name} (opens in a new tab)" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${path}"/></svg></a>`:'';
+  }).join('');
+  return links?'<div class="social-links" role="group" aria-label="Social media">'+links+'</div>':'';
+}
+
 export function render(data,preview=false){
   const {home,work,about,experience,education,contact}=data;
   function photo(slot){
@@ -53,7 +63,8 @@ export function render(data,preview=false){
   const contactLabel=visible('contact')&&escape(contact.navigation);
   const nav=[...links,contactLabel?'<a class="contact-link" href="#contact">'+contactLabel+' '+icon('down')+'</a>':''].join('\n').trim();
   const footerNav=[...links,contactLabel?'<a href="#contact">'+contactLabel+'</a>':''].join('\n').trim();
-  const linkedin=/^https:\/\/(www\.)?linkedin\.com\//i.test(contact.linkedin);
+  const linkedin=profileURL('linkedin',contact.linkedin);
+  const social=socialLinks(contact);
   const record=k=>visible(k)?'<div class="record" id="'+k+'"><h2>'+escape(data[k].title)+'</h2><div class="entries">'+list(data[k].items)+'</div></div>':'';
   return `<!doctype html>
 <html lang="en-GB" class="static">
@@ -101,7 +112,7 @@ ${icons}
       <h2>${lines(contact.title)}</h2>
       ${paragraphs(contact.body)}
       ${contact.email?'<a class="line" href="mailto:'+escape(contact.email)+'">'+escape(contact.email)+' '+icon('arrow')+'</a>':''}
-      ${linkedin?'<a class="line" href="'+escape(contact.linkedin)+'" target="_blank" rel="noopener">LinkedIn '+icon('arrow')+'</a>':''}
+      ${linkedin?'<a class="line" href="'+escape(linkedin)+'" target="_blank" rel="noopener noreferrer">LinkedIn '+icon('arrow')+'</a>':''}
     </div>
   </div>`:''}
   <div class="signoff">
@@ -109,9 +120,9 @@ ${icons}
     ${footerNav?'<nav aria-label="Footer">'+footerNav+'</nav>':''}
     <a class="back" href="#top">${escape(contact.back||'Back to top')} <svg class="up" aria-hidden="true"><use href="#down"/></svg></a>
   </div>
-  <div class="credits">
-    <span>© ${new Date().getUTCFullYear()} ${escape(home.name)}</span>
-    ${contact.place?'<span>'+escape(contact.place)+'</span>':''}
+  <div class="credits" id="social">
+    <span>© ${new Date().getUTCFullYear()} ${escape(home.name)}${social&&contact.place?' · '+escape(contact.place):''}</span>
+    ${social||(contact.place?'<span>'+escape(contact.place)+'</span>':'')}
     <a href="https://www.lexographixplus.com/" target="_blank" rel="noopener noreferrer">Site by LexoGraphix Plus ${icon('arrow')}<span class="sr-only"> (opens in a new tab)</span></a>
   </div>
 </footer>

@@ -8,6 +8,30 @@ import {join} from 'node:path';
 import {request} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {render,writingURL} from '../studio/render.mjs';
+import {networks,profileURL} from '../studio/social.mjs';
+
+test('social links only show configured, valid profiles and respect hidden content',()=>{
+  const data=JSON.parse(readFileSync('studio/seed.json')).live;
+  const links=()=>render(data).split('<footer>')[1];
+  data.contact.linkedin='https://www.linkedin.com/company/example';
+  assert.doesNotMatch(links(),/linkedin.com/);
+  data.contact.hidden=false;
+  assert.match(links(),/aria-label="LinkedIn \(opens in a new tab\)"/);
+  data.contact.hideSocials=true;
+  assert.doesNotMatch(links(),/class="social-links"/);
+  assert.match(links(),/>LinkedIn <svg/);
+  data.contact.hideSocials=false;
+  for(const key of Object.keys(networks)){
+    data.contact[key]=networks[key].example;
+    assert.ok(profileURL(key,data.contact[key]));
+  }
+  assert.equal(links().match(/<path fill-rule="evenodd"/g).length,Object.keys(networks).length);
+  for(const bad of ['javascript:alert(1)','facebook.com/name','https://instagram.com.example.org/name','https://a:b@instagram.com/name','instagram.com/']){
+    assert.equal(profileURL('instagram',bad),'');
+  }
+  data.contact.instagram='instagram.com/a?x=1&y=2';
+  assert.ok(links().includes('href="https://instagram.com/a?x=1&amp;y=2"'));
+});
 
 test('footer mirrors visible menu links and credits the owner and designer',()=>{
   const data=JSON.parse(readFileSync('studio/seed.json')).live;
@@ -124,6 +148,11 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
   content.home.writings='javascript:alert(1)';
   assert.equal((await call('/api/publish',{content,revision})).status,400);
   content.home.writings='writing.example.com';
+  content.contact.instagram='https://example.org/not-instagram';
+  assert.equal((await call('/api/publish',{content,revision})).status,400);
+  content.contact.instagram='instagram.com/portfolio_test';
+  assert.match((await call('/api/preview',{content})).text,/aria-label="Instagram /);
+  assert.doesNotMatch((await call('/')).text,/aria-label="Instagram /);
   content.home.headline='Updated headline';
   content.home.photo=(await call('/api/upload',readFileSync('studio/originals/river.webp'))).json();
   assert.ok(content.home.photo.id);
@@ -172,12 +201,14 @@ test('proxy, sign-in, draft, upload, publish, restart and export', {timeout:9000
   assert.equal((await call('/api/login',{password})).status,401);
   await signIn(changed);
   const live=(await call('/')).text;
+  assert.ok(live.includes('href="https://instagram.com/portfolio_test"'));
   assert.match(live,/href="https:\/\/writing\.example\.com\/" target="_blank" rel="noopener noreferrer">My Writings/);
   assert.match(live,/Updated headline/);
   assert.doesNotMatch(live,/Unpublished draft/);
   assert.equal((await call('/api/state')).json().draft.home.headline,'Unpublished draft');
   assert.ok((await call('/media/portrait.webp')).raw.equals(uploaded));
   const exported=(await call('/export')).text;
+  assert.match(exported,/aria-label="Instagram /);
   assert.match(exported,/href="https:\/\/writing\.example\.com\/"/);
   assert.ok(exported.includes(uploaded.toString('base64')));
   assert.doesNotMatch(exported,/Unpublished draft/);

@@ -1,5 +1,5 @@
-'use strict';
-const labels={home:'Opening',work:'Selected work',about:'About',experience:'Experience',education:'Education',contact:'Contact',photos:'Photos',security:'Security'};
+import {networks,profileURL,socialsHidden} from './social.mjs';
+const labels={home:'Opening',work:'Selected work',about:'About',experience:'Experience',education:'Education',contact:'Contact',social:'Social links',photos:'Photos',security:'Security'};
 const fields={
  home:{name:'Display name',field:'Area of work',headline:'Headline',intro:'Introduction',cta:'Button text',writings:'My Writings URL'},
  work:{navigation:'Menu label',title:'Heading'},
@@ -119,7 +119,7 @@ function navigation(){
   for(const [key,label] of Object.entries(labels)){
     const el=button(label,()=>go(key),key);
     el.dataset.key=key;
-    $(fields[key]?'#sections':'#settings').append(el);
+    $(fields[key]||key==='social'?'#sections':'#settings').append(el);
   }
 }
 function identity(){
@@ -131,11 +131,31 @@ function input(parent,obj,key,title){
   const label=make('label','field'),top=make('span','field-label',title);
   const multiline=['headline','body','intro'].includes(key);
   const el=make(multiline?'textarea':'input');
+  label.append(top,el);
   el.value=obj[key]??'';
   if(multiline)el.rows=key==='headline'?2:key==='body'?6:3;
   el.maxLength=key==='headline'?65:multiline?12000:key==='navigation'?24:key==='alt'?300:240;
   if(key==='email')el.type='email';
-  if(key==='linkedin')el.type='url';
+  if(Object.hasOwn(networks,key)){
+    const {name,example,path}=networks[key];
+    el.inputMode='url';el.autocapitalize='none';el.spellcheck=false;el.maxLength=2048;
+    el.placeholder='https://'+example;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const mark=document.createElementNS(svg.namespaceURI,'path');
+    mark.setAttribute('d',path);mark.setAttribute('fill-rule','evenodd');svg.append(mark);
+    top.classList.add('network');top.prepend(svg);
+    const error=make('small','invalid-link','Enter a '+name+' profile URL, such as '+example+'.');
+    error.id=key+'-error';el.setAttribute('aria-describedby',error.id);
+    function validate(){
+      error.hidden=!el.value.trim()||Boolean(profileURL(key,el.value));
+      el.setAttribute('aria-invalid',String(!error.hidden));
+    }
+    el.addEventListener('blur',validate);
+    el.addEventListener('input',()=>{if(!error.hidden)validate()});
+    validate();
+    label.append(error);
+  }
   if(key==='writings'){
     el.inputMode='url';el.spellcheck=false;el.maxLength=2048;el.autocapitalize='none';
     el.placeholder='https://yourdomain.com';
@@ -152,23 +172,23 @@ function input(parent,obj,key,title){
     if(titleNode&&key==='title')titleNode.textContent=el.value||'New entry';
     change();
   };
-  label.append(top,el);parent.append(label);
+  parent.append(label);
   if(key==='writings'){
     const help=make('p','hint','Enter a domain or HTTPS link. My Writings opens in a new tab. Clear the field and publish to hide it.');
     help.id='writings-help';el.setAttribute('aria-describedby',help.id);parent.append(help);
   }
 }
-function toggle(model,title){
+function toggle(model,title,property='hidden'){
   const label=make('label','switch'),el=make('input');
-  el.type='checkbox';el.checked=!model.hidden;
-  el.onchange=()=>{model.hidden=!el.checked;change();updateNav()};
+  el.type='checkbox';el.checked=!model[property];
+  el.onchange=()=>{model[property]=!el.checked;change();updateNav()};
   label.append(el,make('i'),title);return label;
 }
 function updateNav(){
   for(const el of document.querySelectorAll('[data-key]')){
     el.setAttribute('aria-current',el.dataset.key===section?'page':'false');
     el.querySelector('.visibility')?.remove();
-    if(data[el.dataset.key]?.hidden){
+    if(el.dataset.key==='social'?socialsHidden(data.contact):data[el.dataset.key]?.hidden){
       const item=make('span','visibility');item.title='Hidden';item.append(icon('hide'));el.append(item);
     }
   }
@@ -339,6 +359,17 @@ function draw(){
   panel.replaceChildren(title);
   if(section==='photos'){photos();lockPhotoControls();return}
   if(section==='security')return security();
+  if(section==='social'){
+    const contact=data.contact;
+    contact.hideSocials=socialsHidden(contact);
+    title.append(toggle(contact,'Visible','hideSocials'));
+    panel.append(make('p','hint','Add a profile URL to show its icon in the footer. Clear a field to remove the icon, or switch off Visible to hide the row and keep your links.'));
+    for(const [key,{name}] of Object.entries(networks)){
+      input(panel,contact,key,name+' URL');
+      if(key==='linkedin')panel.append(make('p','hint','This URL also controls the LinkedIn button in Contact.'));
+    }
+    return;
+  }
   const model=data[section];
   if(section==='home')title.append(importButton());
   else title.append(toggle(model,'Visible'));
@@ -402,7 +433,8 @@ async function preview(){
     frame.srcdoc=html.replaceAll('href="media/','href="/media/').replace('href="style.css"','href="/style.css"')
       .replace('<script defer src="app.js"></script>','')
       .replace('</head>','<style>*{animation:none!important;transition:none!important;scroll-behavior:auto!important}</style></head>');
-    $('.caption span:last-child').textContent=data[key]?.hidden?'Section hidden':'Draft preview';
+    const hidden=key==='social'?socialsHidden(data.contact):data[key]?.hidden;
+    $('.caption span:last-child').textContent=hidden?'Section hidden':'Draft preview';
   }catch(e){report(e)}
 }
 function expand(open){

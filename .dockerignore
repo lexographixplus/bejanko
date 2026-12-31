@@ -22,6 +22,7 @@ studio/**
 !studio/auth.mjs
 !studio/photos.mjs
 !studio/render.mjs
+!studio/social.mjs
 !studio/server.mjs
 !studio/seed.json
 !studio/originals/
